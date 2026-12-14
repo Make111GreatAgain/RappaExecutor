@@ -8,6 +8,8 @@
 """
 import torch.cuda
 import time
+import queue
+import traceback
 import torch  # 确保能识别 Tensor 类型
 import networkx as nx
 import pickle
@@ -44,8 +46,10 @@ class Processor:
 
     def process_unprocessed_slot(self):
         while True:
+            slot = None
             try:
                 if self.channel.to_processor_slot_channel.empty():
+                    time.sleep(0.01)
                     continue
                 slot: CommitSlotItem = self.channel.to_processor_slot_channel.get(timeout=0.01)
                 if not slot.is_unprocess():
@@ -61,17 +65,26 @@ class Processor:
                 
                 # ==================== 修改开始时间为毫秒 ====================
                 start_time = time.time()
-                model_params = dict(params.condition_params or {})
+                raw_params = dict(params.condition_params or {})
+                if hasattr(model_instance, "model_args") and hasattr(model_instance.model_args, "merge_params"):
+                    model_params = model_instance.model_args.merge_params(raw_params)
+                else:
+                    model_params = raw_params
                 model_params.setdefault("__slot_hash", slot.hash)
                 model_params.setdefault("__slot_size", slot.size)
                 model_params.setdefault("__slot_sign", slot.sign)
                 output = model_instance.generate_output(slot.size, model_params)  # 调用模型得到输出
                 duration = time.time() - start_time
                 
-                 # 计算数据量大小 (byte)
+                # 计算数据量大小 (byte)，完全依据输出数据结构自动判定，不硬编码模型名
                 data = output.output
-                if params.name == 'BAED':
-                    # 图数据使用 pickle 估算大小
+                is_nx_graph_list = (
+                    isinstance(data, list)
+                    and len(data) > 0
+                    and isinstance(data[0], nx.Graph)
+                )
+                if is_nx_graph_list:
+                    # 图对象列表使用 pickle 估算大小
                     data_size = len(pickle.dumps(output))
                 else:
                     # 其他数据使用指定的计算方式
@@ -109,8 +122,8 @@ class Processor:
                 else:
                     slot.process = slot.size
 
-                # 2. 适配图数据格式：合并所有子图并清理 Tensor
-                if params.name == 'BAED' and isinstance(data, list) and len(data) > 0 and isinstance(data[0], nx.Graph):
+                # 2. 适配图数据格式：对任意输出 nx.Graph 列表的模型统一合并子图并清理 Tensor
+                if is_nx_graph_list:
                     combined_graph = nx.Graph()
                     for graph in data:
                         combined_graph = nx.compose(combined_graph, graph)
@@ -132,9 +145,12 @@ class Processor:
                     output.output = [graph_dict]
                 # self.storager.handle_slot_output(slot, output)  # 将输出和slot交给storager
                 self.channel.to_storager_slot_channel.put((slot, output))
+            except queue.Empty:
+                continue
             except Exception as e:
-                log.write_log("ERROR", f"Processor cycle error: {e}")
-                raise RuntimeError(e)
+                slot_id = getattr(slot, "hash", "unknown") if slot is not None else "unknown"
+                log.write_log("ERROR", f"Processor slot {slot_id} failed: {e}\n{traceback.format_exc()}")
+                continue
 
     def start(self):
         self.load_model_instance()

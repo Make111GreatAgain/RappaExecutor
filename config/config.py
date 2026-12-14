@@ -50,6 +50,7 @@ class BHExecutionNodeGlobalConfig:
     LOG_PATH = DEFAULT_LOG_PATH
     STORE_METHOD = STORE_METHOD_ENUM.LOCAL
     IS_CUDA = False
+    MODELS = {}  # 全部模型配置均从 config.json 的 "MODELS" 读取，不保留硬编码默认模型
 
     @classmethod
     def set_debug(cls, debug):
@@ -99,7 +100,8 @@ class BHExecutionNodeGlobalConfig:
             "ABMStockParamDir": cls.ABMStockParamDir,
             "CERT_PATH": cls.CERT_PATH,
             "LOG_PATH": cls.LOG_PATH,
-            "NUM_ROW_IN_CHUNK": cls.NUM_ROW_IN_CHUNK
+            "NUM_ROW_IN_CHUNK": cls.NUM_ROW_IN_CHUNK,
+            "MODELS": list(cls.MODELS.keys()) if isinstance(cls.MODELS, dict) else cls.MODELS
         }
 
         print("BHExecutionNodeGlobalConfig info:")
@@ -114,7 +116,7 @@ class BHExecutionNodeGlobalConfig:
         """
         try:
             config_file_path = os.path.join(get_project_root(), args.config)
-            with open(config_file_path, 'r') as f:
+            with open(config_file_path, 'r', encoding='utf-8') as f:
                 config_data = json.load(f)
 
             # 更新类的属性
@@ -132,3 +134,17 @@ class BHExecutionNodeGlobalConfig:
         if args.cuda:
             cls.enable_cuda()
         cls.print_config()
+
+    @classmethod
+    def ensure_models_loaded(cls, config_path=None):
+        """在未经过 main.py load_config 的单元测试/脚本场景下，从 config.json 加载 MODELS 配置。"""
+        if cls.MODELS:
+            return cls.MODELS
+        path = config_path or os.path.join(get_project_root(), "config.json")
+        if os.path.isfile(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                config_data = json.load(f)
+            models = config_data.get("MODELS")
+            if isinstance(models, dict):
+                cls.MODELS = models
+        return cls.MODELS

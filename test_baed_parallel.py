@@ -5,7 +5,6 @@ import networkx as nx
 from concurrent.futures import ThreadPoolExecutor
 from model.loader import ModelLoader
 from utils.function.func import get_model_root
-from paradigm.model import ModelEnum
 
 def chunk2json(chunk):
     if isinstance(chunk, list) and len(chunk) > 0 and isinstance(chunk[0], nx.Graph):

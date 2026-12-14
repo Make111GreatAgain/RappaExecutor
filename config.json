@@ -14,5 +14,133 @@
   "IS_CUDA": true,
   "IS_RECOVERY": true,
   "NUM_ROW_IN_CHUNK": 1000,
-  "OTHER_NODE_GRPC_ADDRESSES": {}
+  "OTHER_NODE_GRPC_ADDRESSES": {},
+  "MODELS": {
+    "CTGAN": {
+      "enabled": true,
+      "output_type": "DATAFRAME",
+      "model_root": "model/CTGAN",
+      "default_dataset": "default of credit card clients",
+      "datasets": {
+        "default of credit card clients": {
+          "data_path": null,
+          "model_path": "model/CTGAN/test",
+          "checkpoint_path": "model/CTGAN/test/ctgan_model.pth",
+          "args_path": null,
+          "config_path": null,
+          "params": {}
+        }
+      },
+      "params": {
+        "condition_column": null,
+        "condition_value": null
+      }
+    },
+    "BAED": {
+      "enabled": false,
+      "output_type": "NETWORK",
+      "model_root": "model/BAED",
+      "default_dataset": "elliptic",
+      "datasets": {
+        "elliptic": {
+          "data_path": null,
+          "model_path": "model/BAED/wandb/elliptic/multinomial_diffusion/multistep/2024-12-06_17-50-36",
+          "checkpoint_path": "model/BAED/wandb/elliptic/multinomial_diffusion/multistep/2024-12-06_17-50-36/check/checkpoint_49.pt",
+          "args_path": "model/BAED/wandb/elliptic/multinomial_diffusion/multistep/2024-12-06_17-50-36/args.pickle",
+          "config_path": null,
+          "params": {}
+        }
+      },
+      "params": {
+        "batch_size": 128
+      }
+    },
+    "FINKAN": {
+      "enabled": true,
+      "output_type": "DATAFRAME",
+      "model_root": "model/FINKAN",
+      "default_dataset": "default of credit card clients",
+      "datasets": {
+        "default of credit card clients": {
+          "data_path": "model/FINKAN/data/default of credit card clients.xls",
+          "model_path": "model/FINKAN/model/",
+          "checkpoint_path": "model/FINKAN/model/test.pth",
+          "args_path": "model/FINKAN/data",
+          "config_path": null,
+          "params": {}
+        },
+        "FINKAN_OutSample": {
+          "data_path": "model/FINKAN/data/default of credit card clients.xls",
+          "model_path": "model/FINKAN/model/",
+          "checkpoint_path": "model/FINKAN/model/test.pth",
+          "args_path": "model/FINKAN/data",
+          "config_path": null,
+          "params": {}
+        }
+      },
+      "params": {}
+    },
+    "ABM": {
+      "enabled": true,
+      "output_type": "DATAFRAME",
+      "model_root": "model/ABM_",
+      "default_dataset": "SHL2_TAQ_600519_202401-202402_defreq",
+      "datasets": {
+        "SHL2_TAQ_600519_202401-202402_defreq": {
+          "data_path": "model/ABM_/data/SHL2_TAQ_600519_202401-202402_defreq.csv",
+          "model_path": "model/ABM_/model/",
+          "checkpoint_path": "model/ABM_/model/model_params.tsf",
+          "args_path": "model/ABM_/data",
+          "config_path": null,
+          "params": {}
+        }
+      },
+      "params": {}
+    },
+    "ABM_V2": {
+      "enabled": true,
+      "output_type": "DATAFRAME",
+      "model_root": "model/ABM",
+      "default_dataset": "ABM_V2",
+      "datasets": {
+        "ABM_V2": {
+          "data_path": "/root/rappa/stockdata",
+          "model_path": "model/ABM",
+          "checkpoint_path": null,
+          "args_path": "model/ABM/data",
+          "config_path": "/root/rappa/stockdata/params",
+          "params": {}
+        }
+      },
+      "params": {}
+    },
+    "GGDS": {
+      "enabled": true,
+      "output_type": "DATAFRAME",
+      "model_root": "model/GGDS",
+      "default_dataset": "fund_graph",
+      "datasets": {
+        "fund_graph": {
+          "data_path": "model/GGDS/data/基金画像.xls",
+          "model_path": "model/GGDS/models",
+          "checkpoint_path": "model/GGDS/models/fund_graph.pkl",
+          "args_path": "model/GGDS/data",
+          "config_path": "model/GGDS/configs/fund_graph.yaml",
+          "params": {}
+        },
+        "fund": {
+          "data_path": "model/GGDS/data/基金画像.xls",
+          "model_path": "model/GGDS/models",
+          "checkpoint_path": "model/GGDS/models/fund.pkl",
+          "args_path": "model/GGDS/data",
+          "config_path": "model/GGDS/configs/fund.yaml",
+          "params": {}
+        }
+      },
+      "params": {
+        "export_graph_edges": false,
+        "return_provenance": false
+      }
+    }
+  }
 }

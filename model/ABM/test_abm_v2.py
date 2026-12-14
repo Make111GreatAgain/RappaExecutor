@@ -8,7 +8,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from model.ABM.instance import ABM_V2_MODEL_INSTANCE
-from paradigm.model import ModelEnum, load_model_args
+from paradigm.model import load_model_args
 
 
 def parse_args() -> argparse.Namespace:
@@ -30,7 +30,7 @@ def main() -> None:
     if not sample_csv.exists():
         raise FileNotFoundError(f"Sample csv not found: {sample_csv}")
 
-    model_args = load_model_args(ModelEnum.ABM_V2, is_cuda=False)
+    model_args = load_model_args("ABM_V2", is_cuda=False)
     instance = ABM_V2_MODEL_INSTANCE(model_args=model_args)
 
     output = instance.generate_output(

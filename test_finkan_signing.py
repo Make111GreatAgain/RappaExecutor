@@ -7,7 +7,7 @@ import time
 project_root = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, project_root)
 
-from paradigm.model import ModelEnum, load_model_args, ModelFormatOutput
+from paradigm.model import load_model_args, ModelFormatOutput
 from model.FINKAN.instance import FINKAN_MODEL_INSTANCE
 from signer.certification import CertificateManager
 
@@ -17,7 +17,7 @@ def test_finkan_3000_rows_signing():
     # 1. Load FINKAN model
     print("\n--- 1. Initializing FINKAN model ---")
     try:
-        model_args = load_model_args(model=ModelEnum.FINKAN, is_cuda=False)
+        model_args = load_model_args(model="FINKAN", is_cuda=False)
         model = FINKAN_MODEL_INSTANCE(model_args=model_args)
     except Exception as e:
         print(f"Error initializing FINKAN: {e}")

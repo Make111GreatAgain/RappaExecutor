@@ -7,7 +7,11 @@ from typing import List
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from uuid import uuid4
 
-from pyarrow.fs import FileType, HadoopFileSystem
+try:
+    from pyarrow.fs import FileType, HadoopFileSystem
+except ImportError:
+    FileType = None
+    HadoopFileSystem = None
 
 from config.config import BHExecutionNodeGlobalConfig
 from paradigm.mod import ModelOutputType
@@ -24,6 +28,8 @@ from utils.cryptography.commitment.kzg.kzg_commitment import KZGCommitment
 
 @lru_cache(maxsize=8)
 def _hdfs_filesystem(endpoint):
+    if HadoopFileSystem is None:
+        raise ImportError("pyarrow is required when using HDFS storage mode (--store hdfs).")
     return HadoopFileSystem.from_uri(endpoint)
 
 

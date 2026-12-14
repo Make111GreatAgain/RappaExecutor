@@ -4,7 +4,6 @@ import json
 import networkx as nx
 from model.loader import ModelLoader
 from utils.function.func import get_model_root
-from paradigm.model import ModelEnum
 import os
 import sys
 import pickle

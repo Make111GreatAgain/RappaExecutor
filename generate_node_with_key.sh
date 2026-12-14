@@ -192,6 +192,20 @@ EOF
 }
 EOF
 
+    if [ -f "${code_path}/config.json" ] && command -v python3 >/dev/null 2>&1; then
+      python3 -c "
+import json, sys
+with open(sys.argv[1], 'r', encoding='utf-8') as f:
+    base_cfg = json.load(f)
+with open(sys.argv[2], 'r', encoding='utf-8') as f:
+    node_cfg = json.load(f)
+if isinstance(base_cfg.get('MODELS'), dict):
+    node_cfg['MODELS'] = base_cfg['MODELS']
+with open(sys.argv[2], 'w', encoding='utf-8') as f:
+    json.dump(node_cfg, f, ensure_ascii=False, indent=2)
+" "${code_path}/config.json" "$config_path"
+    fi
+
     cat <<EOF >"${node_folder}/start.sh"
 #!/bin/bash
 MODE="\$1"

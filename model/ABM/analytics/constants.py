@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 TRADER_TYPE_ORDER = [
     ("Fundamental_Trader", "基本面"),
     ("Long_term_Momentum_Trader", "长动量"),

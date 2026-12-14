@@ -1,37 +1,23 @@
-import torch
+from typing import Any, Dict
+
+import pandas as pd
 
 from logger.logger import logWriter as log
 from model.ABM.runner import ABMV2PipelineRunner
-from paradigm.model import ModelArgs, ModelEnum, ModelFormatOutput
+from paradigm.model import BaseSynthesisModel, ModelArgs
 
 
-class ABM_V2_MODEL_INSTANCE:
+class ABM_V2_MODEL_INSTANCE(BaseSynthesisModel):
     def __init__(self, model_args: ModelArgs):
-        self.name = ModelEnum.ABM_V2.name
-        self.model_args = model_args
-        self.device = self._get_device()
-        self.runner = ABMV2PipelineRunner()
-        self.load()
+        self.runner = None
+        super().__init__(model_args)
 
-    def load(self):
+    def load(self) -> None:
+        self.runner = ABMV2PipelineRunner()
         log.write_log(
             "MODEL",
             f"ABM_V2 runner ready, model_path={self.model_args.model_path}, runtime_root={self.runner.runtime_root}",
         )
 
-    def generate_input(self, params: dict = None):
-        return params
-
-    def generate_output(self, num_samples=1, params: dict = None):
-        manifest_df = self.runner.run(params or {}, output_size=num_samples)
-        return ModelFormatOutput(
-            model_name=self.name,
-            _input=self.generate_input(params),
-            output=manifest_df,
-            params=params,
-        )
-
-    def _get_device(self):
-        if self.model_args.is_cuda:
-            return torch.device("cuda:0")
-        return torch.device("cpu")
+    def synthesize(self, num_samples: int, params: Dict[str, Any]) -> pd.DataFrame:
+        return self.runner.run(params, output_size=num_samples)

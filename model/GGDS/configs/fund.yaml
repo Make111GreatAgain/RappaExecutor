@@ -1,0 +1,99 @@
+# GGDS 配置 —— 公募基金画像数据（cias_fe_pct_yld_rnk 表）
+# 未列出的字段由程序自动推断角色；这里只写需要领域知识的部分。
+seed: 42
+
+schema:
+  id_cols: [id]
+  key_cols: [fund_code]
+  text_cols: [fund_full_name, fund_name]
+  multilabel_cols: {cur_topn_ind: ","}      # 前N大重仓行业（多标签）
+  person_list_cols: {fnd_mgr_nm: ","}       # 基金经理（人名列表）
+  date_cols: [fnd_dt]
+  block_root: wd_lv3_code                   # 万得三级分类为层级根：决定 lv1/lv2/lv3 名称与代码、策略标签
+
+graph:
+  embed_dim: 32
+  numeric_weight: 1.0
+  categorical_weight: 1.2
+  multilabel_weight: 0.6
+  max_degree: 30
+  # 多关系图：各关系独立建图后按权重融合
+  relations:
+    # 1) 受约束 KNN：仅在同一大类策略（权益/固收+/固收/其他）内部找相似近邻
+    - {type: knn, k: 15, metric: cosine, weight: 1.0, within: [strg_lbl]}
+    # 2) 同属性边：同一三级分类内，连到最相似的 k 个
+    - {type: attribute, column: wd_lv3_code, k: 5, weight: 0.6}
+    # 3) 同基金经理（任一共同经理即连边）
+    - {type: attribute, column: fnd_mgr_nm, sep: ",", k: 5, weight: 0.5}
+    # 4) 同跟踪指数
+    - {type: attribute, column: trc_indx, k: 5, weight: 0.5}
+    # 5) 同基金公司
+    - {type: attribute, column: mgr_nm, k: 3, weight: 0.3}
+    # 6) 重仓行业重叠（Jaccard 近邻）
+    - {type: multilabel, column: cur_topn_ind, k: 5, weight: 0.4, min_jaccard: 0.5}
+  community: {method: louvain, resolution: 1.0}
+
+synth:
+  seed_strategy: community
+  walk_length: 3
+  restart_prob: 0.3
+  num_walks: 4
+  partner_same: [wd_lv3_code]     # 插值伙伴/类别捐赠者必须同三级分类
+  lambda_beta: [1.0, 1.0]
+  lambda_max: 1.0
+  noise_scale: 0.15
+  donor_mix: 0.5
+  multilabel_mix: 0.4
+  person_mode: pool
+  name_marker: ""
+  privacy_guard: {enabled: true, alpha: 0.5, max_rounds: 8}   # 局部自适应 DCR 守卫，防止近似复制真实记录
+
+constraints:
+  learn_availability: true
+  availability_condition: dur_year          # 存续年限不足 ⇒ 对应窗口指标缺失（自动学习阈值）
+  clip_to_range: true
+  date_diff: {target: dur_year, date_col: fnd_dt, ref: 20260817, unit: year, round: 2}
+  nonpositive: ["max_drawdown_*"]
+  nonnegative: ["ann_vlt_*"]
+  monotone_chains:
+    - cols: [max_drawdown_1m, max_drawdown_3m, max_drawdown_6m, max_drawdown_ty,
+             max_drawdown_1y, max_drawdown_3y, max_drawdown_5y, max_drawdown_sy]
+      direction: nonincreasing               # 更长窗口回撤不小于更短窗口
+  upper_bound_if_negative:                   # 区间收益为负时，最大回撤至少等于该亏损
+    - [max_drawdown_1m, yld_1m]
+    - [max_drawdown_3m, yld_3m]
+    - [max_drawdown_6m, yld_6m]
+    - [max_drawdown_ty, yld_ty]
+    - [max_drawdown_1y, yld_1y]
+    - [max_drawdown_3y, yld_3y]
+    - [max_drawdown_5y, yld_5y]
+    - [max_drawdown_sy, yld_sy]
+  formulas:                                  # 夏普比率（无风险利率 0）
+    shp_rt_1m: "yld_1m / ann_vlt_1m"
+    shp_rt_3m: "yld_3m / ann_vlt_3m"
+    shp_rt_6m: "yld_6m / ann_vlt_6m"
+    shp_rt_ty: "yld_ty / ann_vlt_ty"
+    shp_rt_1y: "yld_1y / ann_vlt_1y"
+    shp_rt_3y: "((1 + yld_3y) ** (1 / 3) - 1) / ann_vlt_3y"
+    shp_rt_5y: "((1 + yld_5y) ** (1 / 5) - 1) / ann_vlt_5y"
+  conditional_formulas:
+    - target: shp_rt_sy
+      when: "dur_year >= 1"
+      expr: "((1 + yld_sy) ** (1 / dur_year) - 1) / ann_vlt_sy"
+      else: "yld_sy / ann_vlt_sy"
+  # 夏普越出真实取值范围（波动率插值落入极低尾部）时：截断夏普并反解波动率，公式仍严格成立
+  formula_range_fix:
+    shp_rt_1m: ann_vlt_1m
+    shp_rt_3m: ann_vlt_3m
+    shp_rt_6m: ann_vlt_6m
+    shp_rt_ty: ann_vlt_ty
+    shp_rt_1y: ann_vlt_1y
+    shp_rt_3y: ann_vlt_3y
+    shp_rt_5y: ann_vlt_5y
+    shp_rt_sy: ann_vlt_sy
+
+evaluation:
+  holdout: 0.2
+  label_cols: [cib_lv1_nm, strg_lbl]
+  homophily_cols: [cib_lv1_nm, wd_lv3_code, mgr_nm]
+  max_eval_rows: 6000

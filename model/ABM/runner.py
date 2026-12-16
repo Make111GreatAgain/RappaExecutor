@@ -268,7 +268,7 @@ class ABMV2PipelineRunner:
     def _is_standard_abm_csv(self, path: Path) -> bool:
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as f:
-                header = [item.strip() for item in f.readline().strip().split(",")]
+                header = [item.strip().lstrip("\ufeff") for item in f.readline().strip().split(",")]
         except OSError:
             return False
         return "close" in header and ("Time" in header or "date" in header)

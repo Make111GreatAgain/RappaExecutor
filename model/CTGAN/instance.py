@@ -68,6 +68,10 @@ class CTGAN_Model_Instance(BaseSynthesisModel):
     def synthesize(self, num_samples: int, params: Dict[str, Any]) -> pd.DataFrame:
         condition_column = params.get("condition_column")
         condition_value = params.get("condition_value")
+        if isinstance(condition_column, str):
+            condition_column = condition_column.strip() or None
+        if isinstance(condition_value, str):
+            condition_value = condition_value.strip() or None
         if condition_column is not None and condition_value is not None:
             synthetic_data = self.model.sample(num_samples, condition_column, condition_value)
         else:

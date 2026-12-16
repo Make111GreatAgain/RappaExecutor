@@ -11,7 +11,6 @@ from config.config import BHExecutionNodeGlobalConfig, STORE_METHOD_ENUM
 from paradigm.channel import Channel
 from paradigm.replicate import ReplicatePackage
 from paradigm.storage import StoredChunk, ErasureCodeChunk, ReplicateChunk, ErasureCodeChunks, ErasureCodeRecoverError
-from storage.encoder.rs_decoder import ReedSolomonDecoder
 from utils.cryptography.commitment.kzg.kzg_commitment import KZGProof
 from utils.cryptography.commitment.merkle.merkle_root import MerkleProof
 from utils.cryptography.hash.hasher import HashFunction
@@ -67,40 +66,6 @@ class SimpleReceiver:
             chunks.append(ec_chunk)
         print(len(chunks))
         return chunks
-    """
-        NOTE: 如果收到的是纠删码形式，那么要验证kzg，说明确实可以还原出一个已知的结果并且承诺为kzg_commitment
-        然后验证merkle_root，说明哈希的计算结果
-        验证全部通过后，留下对应的存储块
-    """
-    def _store_ec_chunks(self, replicate_package: ReplicatePackage):
-        chunks = replicate_package.chunks
-        kzg_commitment = replicate_package.kzg_commitment
-        ec_chunks: ErasureCodeChunks = ErasureCodeChunks(padding_size=replicate_package.padding_size)
-        # 验证每个 chunk的 kzg
-        for replicate_chunk in chunks:
-            # kzg_proof: KZGProof = replicate_chunk.kzg_proof
-            # if kzg_proof.verify(replicate_chunk.bytes()) and kzg_proof.commitment == kzg_commitment:
-            ec_chunks.add_chunk(ErasureCodeChunk(chunk=replicate_chunk.chunk, index=replicate_chunk.col_index))
-        if ec_chunks.check() == ErasureCodeRecoverError.TO_MANY_ERASURE:
-            # 说明少于 k个块满足 kzg_commitment，那么说明这个 kzg_commitment不被承认
-            log.write_log("ERROR", "Slot {} Replicate Chunk KZG proof Verify Failed...".format(replicate_package.slot_hash, replicate_package.row_index))
-        else:
-            # KZG验证通过，那么按照 index将 ec还原
-            decoder = ReedSolomonDecoder()
-            recover_data , err = decoder.decode(encoded_chunks=ec_chunks)
-            if err != ErasureCodeRecoverError.NONE:
-                log.write_log("ERROR", "Slot {} Replicate Chunk {} cannot recover...".format(replicate_package.slot_hash, replicate_package.row_index))
-            else:
-                # 可以恢复，那么验证 merkle
-                merkle_proof: MerkleProof = replicate_package.merkle_proof
-                if not merkle_proof.verify(recover_data, hf=HashFunction.SHA256):
-                    log.write_log("ERROR", "Slot {} Replicate Chunk {} Merkle Proof Verify Failed...".format(replicate_package.slot_hash, replicate_package.row_index))
-                else:
-                    # 通过检测，可以留下对应的存储块
-                    chunk_to_store: ReplicateChunk = chunks[replicate_package.store_col_index]
-                    self._store_chunk(sign=replicate_package.sign, slot=replicate_package.slot, slot_hash=replicate_package.slot_hash, row_index=replicate_package.row_index, chunk_to_store=chunk_to_store) #  todo 这里可以多开几个线程并行
-                    log.write_log("STORAGE", "Receive slot {} chunk {}, commitment verify Success, finish store in local...".format(replicate_package.slot_hash, replicate_package.row_index))
-
     def _store_standard_chunk(self, replicate_package: ReplicatePackage):
         method = replicate_package.store_method
         try:
@@ -131,9 +96,7 @@ class SimpleReceiver:
             try:
                 replicate_package: ReplicatePackage = self.channel.to_receiver_chunk_store_channel.get(timeout=0.01)
                 method = replicate_package.store_method
-                if method == STORE_METHOD_ENUM.EC:
-                    self._store_ec_chunks(replicate_package=replicate_package)
-                elif method in (STORE_METHOD_ENUM.LOCAL, STORE_METHOD_ENUM.HDFS):
+                if method in (STORE_METHOD_ENUM.LOCAL, STORE_METHOD_ENUM.HDFS):
                     self._store_standard_chunk(replicate_package)
             except Exception as e:
                 raise RuntimeError(e)

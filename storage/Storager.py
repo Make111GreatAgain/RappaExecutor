@@ -18,8 +18,6 @@ from paradigm.slot import CommitSlotItem
 from paradigm.storage import ErasureCodeChunks, ErasureCodeChunk, ErasureCodeRecoverError, ReplicateChunk
 from signer.certification import CertificateManager
 from storage.chunker.chunker import Chunker
-from storage.encoder.rs_decoder import ReedSolomonDecoder
-from storage.encoder.rs_encoder import ReedSolomonEncoder
 from utils.cryptography.commitment.kzg.kzg_commitment import KZGCommitment, KZGProof
 from utils.cryptography.commitment.merkle.merkle_root import MerkleCommitment
 from utils.cryptography.hash.hasher import Hasher
@@ -64,10 +62,10 @@ class Storager:
 
     def _commit_and_replicate(self, slot: CommitSlotItem, output):
         method = BHExecutionNodeGlobalConfig.STORE_METHOD
-        if method == STORE_METHOD_ENUM.EC:
-            return self._process_unprocess_slot_in_ec(slot, output)
         if method in (STORE_METHOD_ENUM.LOCAL, STORE_METHOD_ENUM.HDFS):
             return self._process_slot_standard(slot, output)
+        if method == STORE_METHOD_ENUM.EC:
+            raise RuntimeError("EC Store has been removed.")
         if method == STORE_METHOD_ENUM.REPLICAS:
             raise RuntimeError("Replicas Store has not been impl...")
 
@@ -115,59 +113,6 @@ class Storager:
         self.channel.to_slot_manager_channel.put(slot)
         log.write_log("STORAGE",
                       "finish store the data from {}, commitment: {}".format(slot.hash, commitment.commitment))
-        return commitment
-
-    """
-        NOTE: 纠删码冗余存储，将slot按行分块，然后每个行块进行纠删码编码
-        保证每个行块的n个数据块，只要能收到k个就可以恢复
-    """
-    # 这一部分还没有实现签名
-    def _process_unprocess_slot_in_ec(self, slot: CommitSlotItem, output):
-        # 计算output的commitment
-        hasher = Hasher()
-        chunker = Chunker(hasher=hasher)
-        chunks, commitment = chunker.chunk(output)  # 对输出进行分块，得到chunks和commitment
-        # 得到每个chunk的merkle proof
-        merkle_proofs = [commitment.open(chunk) for chunk in chunks]
-        ec_encoder = ReedSolomonEncoder(BHExecutionNodeGlobalConfig.EC_PARAMS_K,
-                                        BHExecutionNodeGlobalConfig.EC_PARAMS_N)
-        encoded_packed_chunks: List[ErasureCodeChunks] = [ec_encoder.encode(chunk) for chunk in
-                                                          chunks]  # 对每个分块进行ec冗余，这里每一个chunk是ErasureCodeChunks
-        # TODO @YZM 这里先写成把每个chunk分开来发，后面要改成每个节点一下子发k块
-        # 这里单独只给一个块的话，节点无法恢复行块，也就无法判断数据的commitment proof是否正确，因此需要将kzg commitment和merkle proof以及k块数据都发过去 todo
-        slot.set_nb_chunks(len(encoded_packed_chunks))
-        self.pending_slot_waiting_record[slot.hash] = slot
-        # print(self.pending_slot_waiting_record.get(slot.hash), slot.hash)
-        for (row, item) in enumerate(encoded_packed_chunks):
-            item_kzg_commitment = item.kzg_commitment
-            # local_index = random.randint(0, len(item.encoded_chunks) - 1)
-            # todo 这里的逻辑需要考量 现在只是简单实现
-            kzg_proofs: List[KZGProof] = []
-            replicate_encode_chunks = []
-            for (col, chunk) in enumerate(item.encoded_chunks):
-                # if col == local_index:
-                #     self.store_local(chunk=item.encoded_chunks[col], col_index=col)
-                # else:
-                # todo 这里需要k个kzg Proof，发送k个块和这一行的merkle proof
-                kzg_proof = item_kzg_commitment.open(chunk.chunk)
-                kzg_proofs.append(kzg_proof)
-                replicate_encode_chunk = ReplicateChunk(col_index=col, chunk=chunk.chunk)
-                replicate_encode_chunk.set_kzg_proof(proof=kzg_proof)
-                replicate_encode_chunks.append(replicate_encode_chunk)
-                # send_indices.append(i)
-                # send_chunks.append(item.encoded_chunks[i].chunk)
-            # self.grpc_engine.replicate_encoded_chunks(slot.signer, slot.slot,send_chunks, send_indices, item.padding_size, False)
-            record = ChunkReplicateRecord(sign=slot.sign, slot=slot.slot, slot_hash=slot.hash, index=row,
-                                          nb_chunk=len(replicate_encode_chunks), merkle_proof=merkle_proofs[row],
-                                          padding_size=item.padding_size)
-            # record.set_kzg_commitment(item_kzg_commitment.commitment)
-            # record.set_kzg_proofs(kzg_proofs)
-            self.channel.to_grpc_replicate_channel.put((record, replicate_encode_chunks))
-        slot.set_commitment(commitment=commitment.commitment)
-        # 这里为了测试collect,将slot和output传递到MockerCollector
-        self.channel.test_collect_output_channel.put((slot, output, len(encoded_packed_chunks)))
-        log.write_log("STORAGE",
-                      "finish pass the data from Task {} Slot {} to grpc_engine".format(slot.sign, slot.slot))
         return commitment
 
     def _waiting_slot_to_be_replicate(self):
